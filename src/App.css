@@ -1,0 +1,18 @@
+
+#root {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background-color: #070707;
+}
+
+
+.button-box{
+    display: flex;
+    flex-direction:row;
+}
+
+.control-button{
+    margin: 10px 10px
+}
