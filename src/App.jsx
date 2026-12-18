@@ -5,6 +5,8 @@ import './App.css'
 
 const height= 120;
 const width= 160;
+const woodwidth = 120;
+const woodheight = 32;
 
 // normal fire
 // const fireColors = [
@@ -89,6 +91,14 @@ const fireColors = [
     [255, 255, 255]
 ];
 
+
+
+
+
+
+
+
+
 function createFire(){
     const fire = Array.from(
         {length: height},
@@ -100,7 +110,27 @@ function createFire(){
     return fire;
 }
 
-function calculateFirePropagation(fire, maxIntensity) {
+
+function spawnFire(fire, source,intensity){
+    if(!source.active)return;
+    const centerX = Math.floor(source.x / 4);
+    const centerY = Math.floor(source.y / 4);
+    const radius = Math.floor(source.radius / 4);
+
+    for(let y=-radius ;y<=radius;y++){
+        for(let x=-radius ;x<=radius;x++ ){
+            const dist = Math.sqrt(x*x + y*y);
+            if(dist > radius)continue;
+            const gridx = centerX + x;
+            const gridy = centerY + y;
+            if(gridx >= 0 && gridx < width && gridy < height && gridy>=0){
+                fire[gridy][gridx] = intensity;
+            }
+        }
+    }
+}
+
+function calculateFirePropagation(fire, maxIntensity, source) {
     const newFire = fire.map(row => [...row]);
     for (let x = 0; x < width; x++) {
         newFire[height - 1][x] = maxIntensity;
@@ -120,6 +150,7 @@ function calculateFirePropagation(fire, maxIntensity) {
             );
         }
     }
+    spawnFire(newFire,source,maxIntensity)
     return newFire;
 }
 
@@ -135,51 +166,110 @@ function renderFireOnCanvas(ctx, fire){
     }
 }
 
-export default function Grid(){
+function injectHeat(prevFire, source, intensity){
+    const newFire = prevFire.map((row) => [...row]);
+    spawnFire(newFire, source, intensity);
+    return newFire;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+export default function Interaction() {
     let canvasRef = useRef(null);
     const [intensity, setIntensity] = useState(36);
     const [fire, setFire] = useState(createFire);
-    const [fps, setFPS] = useState(10);
+    const [fps, setFPS] = useState(30);
+
+
     useEffect(() => {
         const cv = canvasRef.current;
         const ctx = cv.getContext('2d');
         renderFireOnCanvas(ctx, fire);
     }, [fire])
 
+
     useEffect(() => {
         const interval = setInterval(() => {
-            setFire(prevFire => calculateFirePropagation(prevFire, intensity))
+            setFire(prevFire => calculateFirePropagation(prevFire, intensity,fireSource.current))
         }, 1000/fps);
         return () => clearInterval(interval);
     }, [intensity, fps])
 
-    function incIntensity(){
-        let temp = Math.min(36, intensity+5);
-        setIntensity(temp);
+    const [wood, setWood] = useState({
+        x: 260,
+        y: 280,
+        burning: false,
+        burnProgress: 0
+    });
+
+    const fireSource = useRef({
+        x: 0,
+        y: 0,
+        active: false,
+        radius: 20
+    })
+
+    function getMousePos(e){
+        const rect = canvasRef.current.getBoundingClientRect();
+        const scalex = canvasRef.current.width / rect.width;
+        const scaley = canvasRef.current.height / rect.height;
+
+        return { 
+            x: (e.clientX - rect.left) * scalex,
+            y: (e.clientY - rect.top) * scaley
+        }
     }
-    function decIntensity(){
-        let temp = Math.max(0, intensity-5);
-        setIntensity(temp);
+
+    function redraw(){ 
+        const ctx = canvasRef.current.getContext('2d');
+        ctx.clearRect(0,0,640,480);
+        renderFireOnCanvas(ctx, fire);
     }
-    function incFPS(){
-        setFPS(prev => prev+10);
+
+    function handleMouseMove(e) {
+        if (!fireSource.current.active) return;
+        const currentPos = getMousePos(e);
+        fireSource.current.x = currentPos.x;
+        fireSource.current.y = currentPos.y;
+        setFire(prevFire =>(injectHeat(prevFire, fireSource.current, intensity)));
+        redraw();
     }
-    function decFPS(){
-        setFPS(prev => prev-10);
+
+    function handleMouseDown(e){
+        const pos = getMousePos(e);
+        fireSource.current.x = pos.x;
+        fireSource.current.y = pos.y;
+        fireSource.current.active = true;
+        setFire(prevFire =>(injectHeat(prevFire, fireSource.current, intensity)));
+        redraw();
     }
-    return (
+
+
+    function handleMouseUp(){
+        fireSource.current.active = false;
+    }
+
+    return(
         <>
-            <canvas 
+            <canvas
                 ref={canvasRef}
                 width={640}
                 height={480}
-            />
-            <div className='button-box'>
-                <button className='control-button' onClick={decFPS}>Decrease FPS</button>
-                <button className='control-button' onClick={decIntensity}>Decrease</button>
-                <button className='control-button' onClick={incIntensity}>Increase</button>
-                <button className='control-button' onClick={incFPS}>Increase FPS</button>
-            </div>
+                onPointerDown={handleMouseDown}
+                onPointerMove={handleMouseMove}
+                onPointerUp={handleMouseUp}
+                onContextMenu={(e) => e.preventDefault()}
+            >
+            </canvas>
         </>
     )
 }
